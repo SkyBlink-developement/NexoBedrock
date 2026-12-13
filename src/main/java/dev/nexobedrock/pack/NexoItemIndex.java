@@ -13,9 +13,9 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Snapshot dos itens do Nexo. Precisa ser chamado na main thread porque a API
- * do Nexo expoe objetos do Bukkit. O snapshot e imutavel e pode ser usado
- * pela thread de conversao.
+ * Snapshot dos itens do Nexo. No Folia, a leitura do registro global do Nexo
+ * ocorre na regiao global. O snapshot e imutavel e pode ser usado pela thread
+ * de conversao.
  */
 public record NexoItemIndex(List<JavaItemEntry> entries, List<String> warnings) {
     public static NexoItemIndex empty() {

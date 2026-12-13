@@ -1,5 +1,11 @@
 # Dev log — NexoBedrock
 
+## v0.1.36
+
+- Compila para Paper/Folia 26.1.2 e Java 25; declara suporte a Folia e usa schedulers global, assíncrono e de jogador para a conversão.
+- Desativa no Folia os bridges opcionais de entidades que percorrem várias regiões; a conversão de itens, modelos, glyphs e mappings permanece ativa.
+- Documenta a tradução nativa da Dialogue API pelo Geyser 2.12.2 e suas limitações visuais e de ações.
+
 ## v0.1.35
 
 - Completa a compensação vertical de 8 unidades no slot de cabeça, mantendo o alinhamento dos modelos 3D após o recentralizamento da geometria.

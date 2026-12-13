@@ -37,6 +37,7 @@ public final class FancyHologramBedrockBridge {
     private final Map<UUID, Set<UUID>> hiddenDisplays = new HashMap<>();
     private BukkitTask task;
     private boolean enabled;
+    private boolean foliaWarningLogged;
 
     public FancyHologramBedrockBridge(NexoBedrockPlugin plugin, String bedrockNamePrefix) {
         this.plugin = plugin;
@@ -48,6 +49,14 @@ public final class FancyHologramBedrockBridge {
     }
 
     public void setEnabled(boolean enabled) {
+        if (enabled && isFolia()) {
+            if (!foliaWarningLogged) {
+                plugin.getLogger().warning("FancyHolograms Armor Stand rendering is disabled on Folia; "
+                        + "cross-region hologram entities are not supported by this bridge.");
+                foliaWarningLogged = true;
+            }
+            return;
+        }
         if (this.enabled == enabled) return;
         this.enabled = enabled;
         if (!enabled) {
@@ -64,6 +73,16 @@ public final class FancyHologramBedrockBridge {
 
     public boolean isEnabled() {
         return enabled;
+    }
+
+    private static boolean isFolia() {
+        try {
+            Class.forName("io.papermc.paper.threadedregions.RegionizedServer", false,
+                    Bukkit.getServer().getClass().getClassLoader());
+            return true;
+        } catch (ClassNotFoundException ignored) {
+            return false;
+        }
     }
 
     public void close() {

@@ -9,6 +9,8 @@ import dev.nexobedrock.listener.BedrockItemNamePacketListener;
 import dev.nexobedrock.hologram.FancyHologramBedrockBridge;
 import dev.nexobedrock.listener.BedrockGuiGlyphPacketListener;
 import dev.nexobedrock.listener.FurnitureProxyBridge;
+import io.papermc.paper.ServerBuildInfo;
+import net.kyori.adventure.key.Key;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -25,6 +27,8 @@ public final class NexoBedrockPlugin extends JavaPlugin {
     public void onEnable() {
         saveDefaultConfig();
         reloadPluginConfig();
+        boolean folia = ServerBuildInfo.buildInfo()
+                .isBrandCompatible(Key.key("papermc", "folia"));
 
         if (getConfig().getBoolean("proxy-sync.enabled", false)) {
             char[] password = null;
@@ -86,7 +90,7 @@ public final class NexoBedrockPlugin extends JavaPlugin {
             getLogger().warning("ProtocolLib nao encontrado; glyphs de GUI Bedrock nao serao remapeados.");
         }
 
-        if (getServer().getPluginManager().isPluginEnabled("ProtocolLib")) {
+        if (!folia && getServer().getPluginManager().isPluginEnabled("ProtocolLib")) {
             try {
                 furnitureProxyBridge = new FurnitureProxyBridge(this,
                         getConfig().getString("holograms.bedrock-name-prefix", "."));
@@ -95,17 +99,21 @@ public final class NexoBedrockPlugin extends JavaPlugin {
                 getLogger().warning("Ponte de furniture desativada: " + exception.getMessage());
             }
         } else {
-            getLogger().info("Ponte de furniture não iniciada: requer ProtocolLib; para Geyser remoto, instale a extensão no proxy.");
+            getLogger().info("Ponte de furniture não iniciada: "
+                    + (folia ? "varredura global de entidades incompatível com Folia."
+                    : "requer ProtocolLib; para Geyser remoto, instale a extensão no proxy."));
         }
 
-        if (getServer().getPluginManager().isPluginEnabled("FancyHolograms")) {
+        if (!folia && getServer().getPluginManager().isPluginEnabled("FancyHolograms")) {
             hologramBridge = new FancyHologramBedrockBridge(this,
                     getConfig().getString("holograms.bedrock-name-prefix", "."));
             hologramBridge.start(getConfig().getBoolean("holograms.enabled", false));
             getLogger().info("Integração Bedrock/FancyHolograms: "
                     + (hologramBridge.isEnabled() ? "ativa" : "desativada") + ".");
         } else if (getConfig().getBoolean("holograms.enabled", false)) {
-            getLogger().warning("holograms.enabled está ativo, mas FancyHolograms não foi encontrado.");
+            getLogger().warning(folia
+                    ? "holograms.enabled está ativo, mas o proxy de entidades não é seguro no Folia."
+                    : "holograms.enabled está ativo, mas FancyHolograms não foi encontrado.");
         }
 
         getLogger().info("NexoBedrock habilitado. Modo de mapping: "

@@ -41,7 +41,7 @@ import java.util.logging.Logger;
 
 /**
  * Orquestra leitura do pack, conversao, cache e deploy. A conversao roda em
- * thread assincrona; o callback e sempre chamado na main thread.
+ * thread assincrona; o callback e chamado na regiao global.
  */
 public final class ConversionService {
     private final Plugin plugin;
@@ -88,24 +88,25 @@ public final class ConversionService {
     }
 
     /**
-     * Deve ser chamado na main thread: o snapshot da API do Nexo usa objetos
-     * do Bukkit. O trabalho pesado e agendado em thread assincrona.
+     * Agenda o snapshot da API do Nexo na regiao global. O trabalho pesado
+     * continua fora das regioes do servidor.
      */
     public void request(ConversionRequest request, Consumer<ConversionResult> callback) {
         Consumer<ConversionResult> safeCallback = callback == null ? result -> { } : callback;
-        if (closed) {
-            safeCallback.accept(ConversionResult.failure("Plugin desabilitado.",
+        try {
+            Bukkit.getGlobalRegionScheduler().execute(plugin,
+                    () -> requestOnGlobal(request, safeCallback));
+        } catch (Throwable throwable) {
+            safeCallback.accept(ConversionResult.failure(
+                    "Nao foi possivel agendar a conversao: " + throwable.getMessage(),
                     null, 0));
-            return;
         }
-        if (!Bukkit.isPrimaryThread()) {
-            try {
-                Bukkit.getScheduler().runTask(plugin, () -> request(request, safeCallback));
-            } catch (Throwable throwable) {
-                safeCallback.accept(ConversionResult.failure(
-                        "Nao foi possivel agendar a conversao: " + throwable.getMessage(),
-                        null, 0));
-            }
+    }
+
+    private void requestOnGlobal(ConversionRequest request,
+                                 Consumer<ConversionResult> safeCallback) {
+        if (closed) {
+            safeCallback.accept(ConversionResult.failure("Plugin desabilitado.", null, 0));
             return;
         }
         if (!running.compareAndSet(false, true)) {
@@ -128,26 +129,34 @@ public final class ConversionService {
         org.bukkit.plugin.Plugin nexoPlugin = Bukkit.getPluginManager().getPlugin("Nexo");
         Path nexoItemsFolder = nexoPlugin == null ? null
                 : nexoPlugin.getDataFolder().toPath().resolve("items");
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            ConversionResult result;
-            try {
-                result = run(request, snapshot, nexoItemsFolder);
-            } catch (Throwable throwable) {
-                logger.severe("NexoBedrock: conversao falhou: " + throwable);
-                result = ConversionResult.failure("Erro inesperado: "
-                        + throwable.getMessage(), null, 0);
-            } finally {
-                running.set(false);
-            }
+        try {
+            Bukkit.getAsyncScheduler().runNow(plugin, ignored -> {
+                ConversionResult result;
+                try {
+                    result = run(request, snapshot, nexoItemsFolder);
+                } catch (Throwable throwable) {
+                    logger.severe("NexoBedrock: conversao falhou: " + throwable);
+                    result = ConversionResult.failure("Erro inesperado: "
+                            + throwable.getMessage(), null, 0);
+                } finally {
+                    running.set(false);
+                }
 
-            ConversionResult finished = result;
-            try {
-                Bukkit.getScheduler().runTask(plugin, () -> complete(finished, safeCallback));
-            } catch (Throwable throwable) {
-                // Plugin desabilitado durante a conversao.
-                lastResult.set(finished);
-            }
-        });
+                ConversionResult finished = result;
+                try {
+                    Bukkit.getGlobalRegionScheduler().execute(plugin,
+                            () -> complete(finished, safeCallback));
+                } catch (Throwable throwable) {
+                    // Plugin desabilitado durante a conversao.
+                    lastResult.set(finished);
+                }
+            });
+        } catch (Throwable throwable) {
+            running.set(false);
+            safeCallback.accept(ConversionResult.failure(
+                    "Nao foi possivel iniciar a conversao: " + throwable.getMessage(),
+                    null, 0));
+        }
     }
 
     private void complete(ConversionResult result, Consumer<ConversionResult> callback) {

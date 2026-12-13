@@ -1,7 +1,8 @@
 name: NexoBedrock
 version: '${version}'
 main: dev.nexobedrock.NexoBedrockPlugin
-api-version: '1.21'
+api-version: '26.1'
+folia-supported: true
 description: Converte o resource pack do Nexo para Bedrock/Geyser.
 authors: [NexoBedrock]
 depend: [Nexo]

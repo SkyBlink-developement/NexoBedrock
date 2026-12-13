@@ -72,6 +72,16 @@ public final class FurnitureProxyBridge implements Listener, AutoCloseable {
         this.furnitureIdKey = new NamespacedKey(plugin, "furniture_id");
         this.proxyKey = new NamespacedKey(plugin, "furniture_proxy");
         this.indexKey = new NamespacedKey(plugin, "furniture_model_index");
+        if (isFolia()) {
+            // This bridge scans every loaded world and maintains entities across
+            // region boundaries. Do not start it on a region-threaded server.
+            closed = true;
+            reconcileTask = null;
+            updateTask = null;
+            plugin.getLogger().warning("Nexo furniture entity proxies are disabled on Folia; "
+                    + "item model and resource-pack conversion remain available.");
+            return;
+        }
         loadCatalog();
         Bukkit.getPluginManager().registerEvents(this, plugin);
         registerPackets();
@@ -83,11 +93,13 @@ public final class FurnitureProxyBridge implements Listener, AutoCloseable {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlace(NexoFurniturePlaceEvent event) {
+        if (closed) return;
         Bukkit.getScheduler().runTask(plugin, () -> attach(event.getBaseEntity()));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onBreak(NexoFurnitureBreakEvent event) {
+        if (closed) return;
         UUID sourceId = event.getBaseEntity().getUniqueId();
         Bukkit.getScheduler().runTask(plugin, () -> {
             ItemDisplay source = findSource(sourceId);
@@ -99,6 +111,7 @@ public final class FurnitureProxyBridge implements Listener, AutoCloseable {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEntityRemove(EntityRemoveEvent event) {
+        if (closed) return;
         if (event.getEntity() instanceof ItemDisplay display) {
             removeProxy(display.getUniqueId());
         } else if (event.getEntity() instanceof ArmorStand stand
@@ -110,6 +123,7 @@ public final class FurnitureProxyBridge implements Listener, AutoCloseable {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
+        if (closed) return;
         if (isBedrock(event.getPlayer().getName())) return;
         Bukkit.getScheduler().runTask(plugin, () -> {
             for (ArmorStand proxy : proxiesBySource.values()) {
@@ -359,11 +373,22 @@ public final class FurnitureProxyBridge implements Listener, AutoCloseable {
                 && playerName.startsWith(bedrockPrefix);
     }
 
+    private static boolean isFolia() {
+        try {
+            Class.forName("io.papermc.paper.threadedregions.RegionizedServer", false,
+                    Bukkit.getServer().getClass().getClassLoader());
+            return true;
+        } catch (ClassNotFoundException ignored) {
+            return false;
+        }
+    }
+
     @Override
     public void close() {
+        if (closed) return;
         closed = true;
-        reconcileTask.cancel();
-        updateTask.cancel();
+        if (reconcileTask != null) reconcileTask.cancel();
+        if (updateTask != null) updateTask.cancel();
         for (UUID sourceId : new ArrayList<>(proxiesBySource.keySet())) removeProxy(sourceId);
         if (packetListener != null) {
             ProtocolLibrary.getProtocolManager().removePacketListener(packetListener);

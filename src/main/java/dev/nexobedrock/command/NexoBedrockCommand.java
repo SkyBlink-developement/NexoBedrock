@@ -69,23 +69,32 @@ public final class NexoBedrockCommand implements CommandExecutor, TabCompleter {
                 + (force ? " (cache ignorado)" : ""));
         boolean forceCache = force;
         plugin.getConversionService().request(ConversionRequest.manual(forceCache), result -> {
-            if (result.success()) {
-                sender.sendMessage(PREFIX + "§a" + result.message()
-                        + (result.fromCache() ? " §7(cache)" : ""));
-                sender.sendMessage(PREFIX + "§7Pack: §f" + result.mcpack());
-                sender.sendMessage(PREFIX + "§7Mappings: §f" + result.mappings());
-                if (result.backupDir() != null) {
-                    sender.sendMessage(PREFIX + "§7Backup: §f" + result.backupDir());
-                }
-                sender.sendMessage(PREFIX + "§7Tempo: §f" + result.durationMs() + " ms");
+            Runnable reply = () -> sendConversionResult(sender, result);
+            if (sender instanceof Player player) {
+                player.getScheduler().execute(plugin, reply, null, 1L);
             } else {
-                sender.sendMessage(PREFIX + "§c" + result.message());
-                if (result.report() != null) {
-                    sender.sendMessage(PREFIX + "§7Report: §f"
-                            + plugin.getConversionService().latestReportPath());
-                }
+                reply.run();
             }
         });
+    }
+
+    private void sendConversionResult(CommandSender sender, ConversionResult result) {
+        if (result.success()) {
+            sender.sendMessage(PREFIX + "§a" + result.message()
+                    + (result.fromCache() ? " §7(cache)" : ""));
+            sender.sendMessage(PREFIX + "§7Pack: §f" + result.mcpack());
+            sender.sendMessage(PREFIX + "§7Mappings: §f" + result.mappings());
+            if (result.backupDir() != null) {
+                sender.sendMessage(PREFIX + "§7Backup: §f" + result.backupDir());
+            }
+            sender.sendMessage(PREFIX + "§7Tempo: §f" + result.durationMs() + " ms");
+        } else {
+            sender.sendMessage(PREFIX + "§c" + result.message());
+            if (result.report() != null) {
+                sender.sendMessage(PREFIX + "§7Report: §f"
+                        + plugin.getConversionService().latestReportPath());
+            }
+        }
     }
 
     private void status(CommandSender sender) {

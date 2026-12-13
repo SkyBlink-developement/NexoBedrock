@@ -3,9 +3,9 @@ plugins {
 }
 
 group = "dev.nexobedrock"
-version = "0.1.35"
+version = "0.1.36"
 
-val paperVersion = "1.21.10-R0.1-SNAPSHOT"
+val paperVersion = "26.1.2.build.74-stable"
 val nexoVersion = "1.29.1"
 val gsonVersion = "2.11.0"
 val junitVersion = "5.11.4"
@@ -28,13 +28,13 @@ dependencies {
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(25)
     }
 }
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
-    options.release = 21
+    options.release = 25
 }
 
 tasks.processResources {
