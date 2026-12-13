@@ -46,6 +46,9 @@ public final class BedrockGlyphConverter {
     private record Dimensions(int width, int height) {
     }
 
+    private record Placement(Glyph glyph, int target) {
+    }
+
     private static final class Page {
         private final int cellWidth;
         private final int cellHeight;
@@ -100,31 +103,19 @@ public final class BedrockGlyphConverter {
             bySize.computeIfAbsent(dimensions, ignored -> new ArrayList<>()).add(glyph);
         }
 
-        Map<String, byte[]> output = new LinkedHashMap<>();
+        Map<Integer, List<Placement>> placements = new LinkedHashMap<>();
         Map<String, Integer> codepoints = new LinkedHashMap<>();
         for (Map.Entry<Integer, List<Glyph>> entry : directPages.entrySet()) {
-            int maxSize = entry.getValue().stream().mapToInt(glyph -> Math.max(
-                    Math.min(MAX_CELL_SIZE, glyph.image().getWidth()),
-                    Math.min(MAX_CELL_SIZE, glyph.image().getHeight()))).max().orElseThrow();
-            Page page = new Page(maxSize, maxSize);
             for (Glyph glyph : entry.getValue()) {
                 int target = glyph.sourceCodepoint();
-                int cell = target & 0xff;
-                int width = Math.min(MAX_CELL_SIZE, glyph.image().getWidth());
-                int height = Math.min(MAX_CELL_SIZE, glyph.image().getHeight());
-                int x = (cell % 16) * maxSize + (maxSize - width) / 2;
-                int y = (cell / 16) * maxSize + (maxSize - height) / 2;
-                Graphics2D graphics = page.image.createGraphics();
-                graphics.setComposite(java.awt.AlphaComposite.Src);
-                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                        RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                graphics.drawImage(glyph.image(), x, y, width, height, null);
-                graphics.dispose();
+                placements.computeIfAbsent(entry.getKey(), ignored -> new ArrayList<>())
+                        .add(new Placement(glyph, target));
                 codepoints.put(glyph.font() + ":" + String.format("%04X", target), target);
             }
-            output.put(String.format("font/glyph_%02X.png", entry.getKey()), png(page.image));
         }
-        Set<Integer> reservedPages = sourceFontPages(pack);
+        Set<Integer> occupied = sourceFontCodepoints(pack);
+        Set<Integer> reservedPages = new HashSet<>();
+        occupied.forEach(codepoint -> reservedPages.add(codepoint >> 8));
         int pageIndex = 0;
         for (Map.Entry<Dimensions, List<Glyph>> group : bySize.entrySet()) {
             List<Glyph> groupGlyphs = group.getValue();
@@ -133,38 +124,46 @@ public final class BedrockGlyphConverter {
                         && reservedPages.contains((FIRST_SAFE_CODEPOINT >> 8) + pageIndex)) {
                     pageIndex++;
                 }
-                if (pageIndex >= SAFE_PAGE_COUNT) {
-                    throw new IllegalStateException("Sem páginas Unicode livres suficientes para "
-                            + "converter glyphs sem colisões com os caracteres do pack.");
-                }
-                Dimensions dimensions = group.getKey();
-                Page page = new Page(dimensions.width(), dimensions.height());
                 int end = Math.min(start + 256, groupGlyphs.size());
                 for (int index = start; index < end; index++) {
                     Glyph glyph = groupGlyphs.get(index);
-                    int target = FIRST_SAFE_CODEPOINT + pageIndex * 256 + index - start;
+                    int target;
+                    if (pageIndex < SAFE_PAGE_COUNT) {
+                        target = FIRST_SAFE_CODEPOINT + pageIndex * 256 + index - start;
+                    } else {
+                        target = nextFreeCodepoint(occupied, spacePages);
+                    }
+                    occupied.add(target);
+                    placements.computeIfAbsent(target >> 8, ignored -> new ArrayList<>())
+                            .add(new Placement(glyph, target));
                     codepoints.put(glyph.font() + ":"
                                     + String.format("%04X", glyph.sourceCodepoint()), target);
-                    int cell = target & 0xFF;
-                    int cellSize = Math.max(page.cellWidth, page.cellHeight);
-                    int x = (cell % 16) * cellSize + (cellSize - page.cellWidth) / 2;
-                    int y = (cell / 16) * cellSize + (cellSize - page.cellHeight) / 2;
-                    Graphics2D graphics = page.image.createGraphics();
-                    graphics.setComposite(java.awt.AlphaComposite.Src);
-                    graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                            RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-                    graphics.drawImage(glyph.image(), x, y,
-                            x + page.cellWidth, y + page.cellHeight,
-                            0, 0, glyph.image().getWidth(), glyph.image().getHeight(), null);
-                    graphics.dispose();
-                    page.glyphCount++;
                 }
-                if (page.glyphCount > 0) {
-                    output.put(String.format("font/glyph_%02X.png", 0xE2 + pageIndex),
-                            png(page.image));
-                }
-                pageIndex++;
+                if (pageIndex < SAFE_PAGE_COUNT) pageIndex++;
             }
+        }
+
+        Map<String, byte[]> output = new LinkedHashMap<>();
+        for (Map.Entry<Integer, List<Placement>> entry : placements.entrySet()) {
+            int cellSize = entry.getValue().stream().mapToInt(placement -> Math.max(
+                    Math.min(MAX_CELL_SIZE, placement.glyph().image().getWidth()),
+                    Math.min(MAX_CELL_SIZE, placement.glyph().image().getHeight()))).max().orElseThrow();
+            Page page = new Page(cellSize, cellSize);
+            Graphics2D graphics = page.image.createGraphics();
+            graphics.setComposite(java.awt.AlphaComposite.Src);
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            for (Placement placement : entry.getValue()) {
+                Glyph glyph = placement.glyph();
+                int cell = placement.target() & 0xFF;
+                int width = Math.min(MAX_CELL_SIZE, glyph.image().getWidth());
+                int height = Math.min(MAX_CELL_SIZE, glyph.image().getHeight());
+                int x = (cell % 16) * cellSize + (cellSize - width) / 2;
+                int y = (cell / 16) * cellSize + (cellSize - height) / 2;
+                graphics.drawImage(glyph.image(), x, y, width, height, null);
+            }
+            graphics.dispose();
+            output.put(String.format("font/glyph_%02X.png", entry.getKey()), png(page.image));
         }
 
         if (!output.isEmpty()) {
@@ -192,9 +191,19 @@ public final class BedrockGlyphConverter {
         return result;
     }
 
-    /** Reserve entire pages: a glyph page replaces every character on that page. */
-    private Set<Integer> sourceFontPages(JavaPack pack) {
-        Set<Integer> pages = new HashSet<>();
+    private int nextFreeCodepoint(Set<Integer> occupied, Set<Integer> spacePages) {
+        for (int codepoint = FIRST_SAFE_CODEPOINT;
+             codepoint < FIRST_SAFE_CODEPOINT + SAFE_PAGE_COUNT * 256; codepoint++) {
+            if (!occupied.contains(codepoint) && !spacePages.contains(codepoint >> 8)) {
+                return codepoint;
+            }
+        }
+        throw new IllegalStateException("Sem codepoints Unicode livres suficientes para "
+                + "converter glyphs sem colisões com os caracteres do pack.");
+    }
+
+    private Set<Integer> sourceFontCodepoints(JavaPack pack) {
+        Set<Integer> codepoints = new HashSet<>();
         for (JsonObject font : pack.fonts().values()) {
             JsonArray providers = font.getAsJsonArray("providers");
             if (providers == null) continue;
@@ -206,19 +215,19 @@ public final class BedrockGlyphConverter {
                     for (JsonElement row : rows) {
                         if (row.isJsonPrimitive() && row.getAsJsonPrimitive().isString()) {
                             row.getAsString().codePoints().filter(cp -> cp != 0)
-                                    .forEach(cp -> pages.add(cp >> 8));
+                                    .forEach(codepoints::add);
                         }
                     }
                 }
                 JsonObject advances = provider.getAsJsonObject("advances");
                 if (advances != null) {
                     for (String key : advances.keySet()) {
-                        key.codePoints().forEach(cp -> pages.add(cp >> 8));
+                        key.codePoints().forEach(codepoints::add);
                     }
                 }
             }
         }
-        return pages;
+        return codepoints;
     }
 
     private List<Glyph> readGlyphs(JavaPack pack, List<String> warnings) {

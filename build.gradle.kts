@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "dev.nexobedrock"
-version = "0.1.36"
+version = "0.1.37"
 
 val paperVersion = "26.1.2.build.74-stable"
 val nexoVersion = "1.29.1"

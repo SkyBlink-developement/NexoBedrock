@@ -1,5 +1,9 @@
 # Dev log — NexoBedrock
 
+## v0.1.37
+
+- Reaproveita posições vazias nas páginas Unicode já usadas pelo pack, preservando os glyphs existentes. Corrige a falha de conversão do pack Nexo do SkyBlink.
+
 ## v0.1.36
 
 - Compila para Paper/Folia 26.1.2 e Java 25; declara suporte a Folia e usa schedulers global, assíncrono e de jogador para a conversão.

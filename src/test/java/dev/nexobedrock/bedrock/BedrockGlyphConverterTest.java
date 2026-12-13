@@ -1,6 +1,7 @@
 package dev.nexobedrock.bedrock;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonArray;
 import dev.nexobedrock.pack.JavaPack;
 import dev.nexobedrock.util.Json;
 import org.junit.jupiter.api.Test;
@@ -98,5 +99,38 @@ class BedrockGlyphConverterTest {
         assertTrue(!result.pages().containsKey("font/glyph_E8.png"));
         assertTrue(!result.codepoints().get("minecraft:default:E801")
                 .equals(result.codepoints().get("other:default:E801")));
+    }
+
+    @Test
+    void usesEmptyCellsWhenEveryPrivateUsePageContainsSourceGlyphs() throws Exception {
+        JsonArray providers = new JsonArray();
+        for (int page = 0xE2; page <= 0xF8; page++) {
+            JsonObject provider = new JsonObject();
+            provider.addProperty("type", "bitmap");
+            provider.addProperty("file", "minecraft:icon.png");
+            JsonArray chars = new JsonArray();
+            chars.add(String.valueOf((char) (page << 8)));
+            provider.add("chars", chars);
+            providers.add(provider);
+        }
+        JsonObject remapped = new JsonObject();
+        remapped.addProperty("type", "bitmap");
+        remapped.addProperty("file", "minecraft:icon.png");
+        JsonArray chars = new JsonArray();
+        chars.add("A");
+        remapped.add("chars", chars);
+        providers.add(remapped);
+        JsonObject font = new JsonObject();
+        font.add("providers", providers);
+        JavaPack pack = new JavaPack("test", "hash", Map.of(), Map.of(),
+                Map.of("minecraft:default", font),
+                Map.of("minecraft:icon", dev.nexobedrock.TestFixtures.png(8, 8, 0xFFFFFFFF)),
+                java.util.Set.of(), List.of(), 0);
+
+        var result = new BedrockGlyphConverter().convert(pack);
+
+        assertEquals(0xE201, result.codepoints().get("minecraft:default:0041"));
+        assertEquals(23, result.pages().size());
+        assertTrue(result.pages().containsKey("font/glyph_E2.png"));
     }
 }
