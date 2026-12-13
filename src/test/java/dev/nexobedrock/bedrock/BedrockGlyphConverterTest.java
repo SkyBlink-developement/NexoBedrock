@@ -88,6 +88,25 @@ class BedrockGlyphConverterTest {
 
     @Test
     void sharedPrivateUseCharactersAreRemappedRatherThanOverwritten() throws Exception {
+        JsonObject firstFont = Json.parseObject("""
+                {"providers":[{"type":"bitmap","file":"minecraft:icon.png","chars":["\\uE801"]}]}
+                """);
+        JsonObject secondFont = Json.parseObject("""
+                {"providers":[{"type":"bitmap","file":"minecraft:other.png","chars":["\\uE801"]}]}
+                """);
+        JavaPack pack = new JavaPack("test", "hash", Map.of(), Map.of(),
+                Map.of("minecraft:default", firstFont, "other:default", secondFont),
+                Map.of("minecraft:icon", dev.nexobedrock.TestFixtures.png(8, 8, 0xFFFFFFFF),
+                        "minecraft:other", dev.nexobedrock.TestFixtures.png(8, 8, 0xFF000000)),
+                java.util.Set.of(), List.of(), 0);
+        var result = new BedrockGlyphConverter().convert(pack);
+        assertTrue(result.pages().containsKey("font/glyph_E8.png"));
+        assertTrue(!result.codepoints().get("minecraft:default:E801")
+                .equals(result.codepoints().get("other:default:E801")));
+    }
+
+    @Test
+    void sharesIdenticalGlyphsAcrossFontsWithoutConsumingAnotherCodepoint() throws Exception {
         JsonObject font = Json.parseObject("""
                 {"providers":[{"type":"bitmap","file":"minecraft:icon.png","chars":["\\uE801"]}]}
                 """);
@@ -95,10 +114,12 @@ class BedrockGlyphConverterTest {
                 Map.of("minecraft:default", font, "other:default", font),
                 Map.of("minecraft:icon", dev.nexobedrock.TestFixtures.png(8, 8, 0xFFFFFFFF)),
                 java.util.Set.of(), List.of(), 0);
+
         var result = new BedrockGlyphConverter().convert(pack);
-        assertTrue(!result.pages().containsKey("font/glyph_E8.png"));
-        assertTrue(!result.codepoints().get("minecraft:default:E801")
-                .equals(result.codepoints().get("other:default:E801")));
+
+        assertEquals(0xE801, result.codepoints().get("minecraft:default:E801"));
+        assertEquals(0xE801, result.codepoints().get("other:default:E801"));
+        assertEquals(1, result.pages().size());
     }
 
     @Test
@@ -132,5 +153,36 @@ class BedrockGlyphConverterTest {
         assertEquals(0xE201, result.codepoints().get("minecraft:default:0041"));
         assertEquals(23, result.pages().size());
         assertTrue(result.pages().containsKey("font/glyph_E2.png"));
+    }
+
+    @Test
+    void usesOtherPrivateUsePagesWhenE2ToF8AreReserved() throws Exception {
+        JsonObject advances = new JsonObject();
+        for (int page = 0xE2; page <= 0xF8; page++) {
+            advances.addProperty(String.valueOf((char) (page << 8)), 1);
+        }
+        JsonObject space = new JsonObject();
+        space.addProperty("type", "space");
+        space.add("advances", advances);
+        JsonObject bitmap = new JsonObject();
+        bitmap.addProperty("type", "bitmap");
+        bitmap.addProperty("file", "minecraft:icon.png");
+        JsonArray chars = new JsonArray();
+        chars.add("A");
+        bitmap.add("chars", chars);
+        JsonArray providers = new JsonArray();
+        providers.add(space);
+        providers.add(bitmap);
+        JsonObject font = new JsonObject();
+        font.add("providers", providers);
+        JavaPack pack = new JavaPack("test", "hash", Map.of(), Map.of(),
+                Map.of("minecraft:default", font),
+                Map.of("minecraft:icon", dev.nexobedrock.TestFixtures.png(8, 8, 0xFFFFFFFF)),
+                java.util.Set.of(), List.of(), 0);
+
+        var result = new BedrockGlyphConverter().convert(pack);
+
+        assertEquals(0xE000, result.codepoints().get("minecraft:default:0041"));
+        assertTrue(result.pages().containsKey("font/glyph_E0.png"));
     }
 }

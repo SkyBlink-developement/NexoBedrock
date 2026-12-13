@@ -1,5 +1,10 @@
 # Dev log — NexoBedrock
 
+## v0.1.38
+
+- Usa também as páginas privadas E0-E1 quando E2-F8 estão ocupadas.
+- Mantém o mesmo codepoint para glyphs idênticos em fontes diferentes e só remapeia imagens conflitantes; reservas de espaçamento agora afetam apenas os caracteres usados.
+
 ## v0.1.37
 
 - Reaproveita posições vazias nas páginas Unicode já usadas pelo pack, preservando os glyphs existentes. Corrige a falha de conversão do pack Nexo do SkyBlink.

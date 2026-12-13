@@ -82,20 +82,24 @@ public final class BedrockGlyphConverter {
 
         Map<Dimensions, List<Glyph>> bySize = new LinkedHashMap<>();
         Map<Integer, List<Glyph>> directPages = new LinkedHashMap<>();
-        Map<Integer, Long> sourcesPerCharacter = bySource.values().stream().collect(
-                java.util.stream.Collectors.groupingBy(Glyph::sourceCodepoint,
-                        java.util.stream.Collectors.counting()));
         Set<Integer> spacePages = sourceSpacePages(pack);
-        sourcesPerCharacter.forEach((source, count) -> {
-            if (count > 1) spacePages.add(source >> 8);
-        });
+        Set<Integer> spaceCodepoints = sourceSpaceCodepoints(pack);
+        Map<Integer, Glyph> directGlyphs = new LinkedHashMap<>();
+        Map<String, Integer> directCodepoints = new LinkedHashMap<>();
         for (Glyph glyph : bySource.values()) {
             int source = glyph.sourceCodepoint();
-            if (source >= FIRST_SAFE_CODEPOINT && source < 0xF900
-                    && sourcesPerCharacter.get(source) == 1
-                    && !spacePages.contains(source >> 8)) {
-                directPages.computeIfAbsent(source >> 8, ignored -> new ArrayList<>()).add(glyph);
-                continue;
+            if (source >= 0xE000 && source < 0xF900
+                    && !spaceCodepoints.contains(source)) {
+                Glyph canonical = directGlyphs.putIfAbsent(source, glyph);
+                if (canonical == null) {
+                    directPages.computeIfAbsent(source >> 8, ignored -> new ArrayList<>())
+                            .add(glyph);
+                }
+                if (canonical == null || samePixels(canonical.image(), glyph.image())) {
+                    directCodepoints.put(glyph.font() + ":" + String.format("%04X", source),
+                            source);
+                    continue;
+                }
             }
             Dimensions dimensions = new Dimensions(
                     Math.min(MAX_CELL_SIZE, glyph.image().getWidth()),
@@ -104,7 +108,7 @@ public final class BedrockGlyphConverter {
         }
 
         Map<Integer, List<Placement>> placements = new LinkedHashMap<>();
-        Map<String, Integer> codepoints = new LinkedHashMap<>();
+        Map<String, Integer> codepoints = new LinkedHashMap<>(directCodepoints);
         for (Map.Entry<Integer, List<Glyph>> entry : directPages.entrySet()) {
             for (Glyph glyph : entry.getValue()) {
                 int target = glyph.sourceCodepoint();
@@ -167,13 +171,19 @@ public final class BedrockGlyphConverter {
         }
 
         if (!output.isEmpty()) {
-            warnings.add("Providers bitmap foram convertidos em páginas Bedrock E2-F8; "
+            warnings.add("Providers bitmap foram convertidos em páginas Bedrock E0-F8; "
                     + "as métricas Java de ascent/avanço não são reproduzidas exatamente.");
         }
         return new Result(output, codepoints, warnings);
     }
 
     private Set<Integer> sourceSpacePages(JavaPack pack) {
+        Set<Integer> pages = new HashSet<>();
+        sourceSpaceCodepoints(pack).forEach(codepoint -> pages.add(codepoint >> 8));
+        return pages;
+    }
+
+    private Set<Integer> sourceSpaceCodepoints(JavaPack pack) {
         Set<Integer> result = new HashSet<>();
         for (JsonObject font : pack.fonts().values()) {
             JsonArray providers = font.getAsJsonArray("providers");
@@ -183,7 +193,7 @@ public final class BedrockGlyphConverter {
                 JsonObject advances = entry.getAsJsonObject().getAsJsonObject("advances");
                 if (advances != null) {
                     for (String key : advances.keySet()) {
-                        key.codePoints().forEach(cp -> result.add(cp >> 8));
+                        key.codePoints().forEach(result::add);
                     }
                 }
             }
@@ -194,6 +204,13 @@ public final class BedrockGlyphConverter {
     private int nextFreeCodepoint(Set<Integer> occupied, Set<Integer> spacePages) {
         for (int codepoint = FIRST_SAFE_CODEPOINT;
              codepoint < FIRST_SAFE_CODEPOINT + SAFE_PAGE_COUNT * 256; codepoint++) {
+            if (!occupied.contains(codepoint) && !spacePages.contains(codepoint >> 8)) {
+                return codepoint;
+            }
+        }
+        // E0-E1 are also in the BMP private-use range. Keep E2-F8 first so
+        // existing mappings stay stable unless the source pack fills those pages.
+        for (int codepoint = 0xE000; codepoint < FIRST_SAFE_CODEPOINT; codepoint++) {
             if (!occupied.contains(codepoint) && !spacePages.contains(codepoint >> 8)) {
                 return codepoint;
             }
