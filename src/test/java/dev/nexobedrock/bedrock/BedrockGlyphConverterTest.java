@@ -3,13 +3,18 @@ package dev.nexobedrock.bedrock;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
 import dev.nexobedrock.pack.JavaPack;
+import dev.nexobedrock.pack.NexoPackReader;
+import dev.nexobedrock.pack.PackSource;
+import dev.nexobedrock.pack.PackSourceKind;
 import dev.nexobedrock.util.Json;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import javax.imageio.ImageIO;
 import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.Map;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -47,7 +52,7 @@ class BedrockGlyphConverterTest {
                   {"type":"bitmap","file":"minecraft:large.png","chars":["B"]}
                 ]}
                 """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        JavaPack pack = new JavaPack("test", "hash", Map.of(), Map.of(), Map.of("x:default", font),
+        JavaPack pack = new JavaPack("test", "hash", Map.of(), Map.of(), Map.of("nexo:default", font),
                 Map.of("minecraft:small", dev.nexobedrock.TestFixtures.png(8, 8, 0xFFFFFFFF),
                         "minecraft:large", dev.nexobedrock.TestFixtures.png(32, 32, 0xFFFFFFFF)),
                 java.util.Set.of(), List.of(), 0);
@@ -55,8 +60,8 @@ class BedrockGlyphConverterTest {
         var result = new BedrockGlyphConverter().convert(pack);
 
         assertEquals(2, result.pages().size());
-        assertEquals(0xE200, result.codepoints().get("x:default:0041"));
-        assertEquals(0xE300, result.codepoints().get("x:default:0042"));
+        assertEquals(0xE200, result.codepoints().get("nexo:default:0041"));
+        assertEquals(0xE300, result.codepoints().get("nexo:default:0042"));
         for (byte[] bytes : result.pages().values()) {
             var page = ImageIO.read(new ByteArrayInputStream(bytes));
             assertEquals(page.getWidth(), page.getHeight());
@@ -159,7 +164,9 @@ class BedrockGlyphConverterTest {
     void usesOtherPrivateUsePagesWhenE2ToF8AreReserved() throws Exception {
         JsonObject advances = new JsonObject();
         for (int page = 0xE2; page <= 0xF8; page++) {
-            advances.addProperty(String.valueOf((char) (page << 8)), 1);
+            for (int cell = 0; cell < 256; cell++) {
+                advances.addProperty(String.valueOf((char) ((page << 8) | cell)), 1);
+            }
         }
         JsonObject space = new JsonObject();
         space.addProperty("type", "space");
@@ -184,5 +191,19 @@ class BedrockGlyphConverterTest {
 
         assertEquals(0xE000, result.codepoints().get("minecraft:default:0041"));
         assertTrue(result.pages().containsKey("font/glyph_E0.png"));
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "NEXOBEDROCK_REAL_GLYPHS", matches = "true")
+    void convertsGeneratedSkyBlinkFonts() throws Exception {
+        Path zip = Path.of(System.getenv("NEXOBEDROCK_REAL_PACK"));
+        JavaPack pack = new NexoPackReader().read(
+                new PackSource(PackSourceKind.ZIP, zip), 512);
+
+        var result = new BedrockGlyphConverter().convert(pack);
+
+        System.out.println("Real glyph pages=" + result.pages().size()
+                + " mappings=" + result.codepoints().size());
+        assertTrue(!result.pages().isEmpty());
     }
 }

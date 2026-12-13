@@ -44,6 +44,7 @@ Not supported (reported as `unsupported` rather than stopping the whole conversi
 - Elytra, capes, and custom entity models.
 - Rendering NexoFurniture in the world, display entities, item frames, and other entities. Furniture models that resolve as item models are converted and listed in `nexobedrock/furniture-catalog.json`, but this asset catalog does not spawn or synchronize Bedrock entities.
 - Full font-provider support, HUD/GUI overrides, and independent GUI textures. Bitmap glyphs used in inventory titles are converted, but Java font metrics/layout remain approximate; `space` and `reference` providers are not reproduced.
+- Ordinary bitmap characters in third-party HUD fonts are skipped to keep the Bedrock Unicode page allocation within its limit. Nexo and Minecraft bitmap characters, plus private-use glyphs from other fonts, are converted.
 - Sounds.
 - Bedrock client-side animated textures; only the first frame is used.
 - Custom item components/attributes in Geyser and full `composite` / `select` model handling. Where possible, the first model is used as an approximation and a warning is reported.
@@ -236,6 +237,7 @@ Não suportado (registrado como `unsupported`, sem interromper toda a conversão
 - Elytra, capas e modelos de entidades customizadas.
 - Renderização de NexoFurniture no mundo, display entities, molduras de itens e outras entidades. Modelos de móveis que resolvem como modelos de item são convertidos e listados em `nexobedrock/furniture-catalog.json`, mas esse catálogo de assets não cria nem sincroniza entidades Bedrock.
 - Providers de fonte completos, overrides de HUD/GUI e texturas independentes de GUI. Glifos bitmap em títulos de inventário são convertidos, mas métricas/layout Java permanecem aproximados; providers `space` e `reference` não são reproduzidos.
+- Caracteres bitmap comuns de fontes HUD externas são ignorados para respeitar o limite de páginas Unicode do Bedrock. Os caracteres de Nexo e Minecraft e os glyphs privados das outras fontes são convertidos.
 - Sons.
 - Animações de textura no cliente Bedrock; somente o primeiro frame é usado.
 - Componentes/atributos customizados de itens no Geyser e suporte completo a modelos `composite` / `select`. Quando possível, o primeiro modelo é usado como aproximação e um aviso é registrado.

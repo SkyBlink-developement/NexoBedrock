@@ -1,5 +1,10 @@
 # Dev log — NexoBedrock
 
+## v0.1.39
+
+- Limita a conversão de fontes externas aos caracteres privados Unicode, mantendo os caracteres comuns de Nexo e Minecraft. O pack real do SkyBlink (37 MiB) agora converte 5.073 mappings em 17 páginas sem esgotar Unicode.
+- Ocupa apenas codepoints de espaçamento efetivamente reservados ao alocar glyphs novos.
+
 ## v0.1.38
 
 - Usa também as páginas privadas E0-E1 quando E2-F8 estão ocupadas.

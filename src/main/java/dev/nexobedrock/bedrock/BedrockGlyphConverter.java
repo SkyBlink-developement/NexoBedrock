@@ -82,7 +82,6 @@ public final class BedrockGlyphConverter {
 
         Map<Dimensions, List<Glyph>> bySize = new LinkedHashMap<>();
         Map<Integer, List<Glyph>> directPages = new LinkedHashMap<>();
-        Set<Integer> spacePages = sourceSpacePages(pack);
         Set<Integer> spaceCodepoints = sourceSpaceCodepoints(pack);
         Map<Integer, Glyph> directGlyphs = new LinkedHashMap<>();
         Map<String, Integer> directCodepoints = new LinkedHashMap<>();
@@ -135,7 +134,7 @@ public final class BedrockGlyphConverter {
                     if (pageIndex < SAFE_PAGE_COUNT) {
                         target = FIRST_SAFE_CODEPOINT + pageIndex * 256 + index - start;
                     } else {
-                        target = nextFreeCodepoint(occupied, spacePages);
+                        target = nextFreeCodepoint(occupied);
                     }
                     occupied.add(target);
                     placements.computeIfAbsent(target >> 8, ignored -> new ArrayList<>())
@@ -177,12 +176,6 @@ public final class BedrockGlyphConverter {
         return new Result(output, codepoints, warnings);
     }
 
-    private Set<Integer> sourceSpacePages(JavaPack pack) {
-        Set<Integer> pages = new HashSet<>();
-        sourceSpaceCodepoints(pack).forEach(codepoint -> pages.add(codepoint >> 8));
-        return pages;
-    }
-
     private Set<Integer> sourceSpaceCodepoints(JavaPack pack) {
         Set<Integer> result = new HashSet<>();
         for (JsonObject font : pack.fonts().values()) {
@@ -201,17 +194,17 @@ public final class BedrockGlyphConverter {
         return result;
     }
 
-    private int nextFreeCodepoint(Set<Integer> occupied, Set<Integer> spacePages) {
+    private int nextFreeCodepoint(Set<Integer> occupied) {
         for (int codepoint = FIRST_SAFE_CODEPOINT;
              codepoint < FIRST_SAFE_CODEPOINT + SAFE_PAGE_COUNT * 256; codepoint++) {
-            if (!occupied.contains(codepoint) && !spacePages.contains(codepoint >> 8)) {
+            if (!occupied.contains(codepoint)) {
                 return codepoint;
             }
         }
         // E0-E1 are also in the BMP private-use range. Keep E2-F8 first so
         // existing mappings stay stable unless the source pack fills those pages.
         for (int codepoint = 0xE000; codepoint < FIRST_SAFE_CODEPOINT; codepoint++) {
-            if (!occupied.contains(codepoint) && !spacePages.contains(codepoint >> 8)) {
+            if (!occupied.contains(codepoint)) {
                 return codepoint;
             }
         }
@@ -249,6 +242,7 @@ public final class BedrockGlyphConverter {
 
     private List<Glyph> readGlyphs(JavaPack pack, List<String> warnings) {
         List<Glyph> result = new ArrayList<>();
+        int[] skipped = {0};
         for (Map.Entry<String, JsonObject> font : pack.fonts().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey()).toList()) {
             JsonArray providers = font.getValue().getAsJsonArray("providers");
@@ -268,19 +262,40 @@ public final class BedrockGlyphConverter {
                     }
                     continue;
                 }
-                readBitmapProvider(pack, font.getKey(), index, provider, result, warnings);
+                readBitmapProvider(pack, font.getKey(), index, provider, result, warnings,
+                        skipped);
             }
+        }
+        if (skipped[0] > 0) {
+            warnings.add("Ignorados %d caracteres bitmap fora da área privada de Unicode "
+                    .formatted(skipped[0])
+                    + "em fontes de HUD e plugins; fontes Nexo e Minecraft foram preservadas.");
         }
         return result;
     }
 
     private void readBitmapProvider(JavaPack pack, String fontKey, int index,
                                     JsonObject provider, List<Glyph> output,
-                                    List<String> warnings) {
+                                    List<String> warnings, int[] skipped) {
         String rawFile = string(provider, "file");
         JsonArray chars = provider.getAsJsonArray("chars");
         if (rawFile == null || chars == null || chars.isEmpty()) {
             warnings.add("Bitmap provider incompleto: " + fontKey + "[" + index + "]");
+            return;
+        }
+        boolean keepOrdinaryCharacters = fontKey.startsWith("nexo:")
+                || fontKey.startsWith("minecraft:");
+        int selected = 0;
+        int total = 0;
+        for (JsonElement row : chars) {
+            if (!row.isJsonPrimitive() || !row.getAsJsonPrimitive().isString()) continue;
+            String text = row.getAsString();
+            total += (int) text.codePoints().filter(codepoint -> codepoint != 0).count();
+            selected += (int) text.codePoints().filter(codepoint -> codepoint != 0
+                    && (keepOrdinaryCharacters || isPrivateUse(codepoint))).count();
+        }
+        skipped[0] += total - selected;
+        if (selected == 0) {
             return;
         }
         String textureKey = Names.normalizeKey(rawFile, "minecraft");
@@ -332,7 +347,8 @@ public final class BedrockGlyphConverter {
             int column = 0;
             for (int offset = 0; offset < row.length();) {
                 int codepoint = row.codePointAt(offset);
-                if (codepoint != 0) {
+                if (codepoint != 0
+                        && (keepOrdinaryCharacters || isPrivateUse(codepoint))) {
                     BufferedImage glyph = sheet.getSubimage(column * cellWidth,
                             rowIndex * cellHeight, cellWidth, cellHeight);
                     output.add(new Glyph(fontKey, codepoint, copy(glyph)));
@@ -341,6 +357,10 @@ public final class BedrockGlyphConverter {
                 column++;
             }
         }
+    }
+
+    private boolean isPrivateUse(int codepoint) {
+        return codepoint >= 0xE000 && codepoint < 0xF900;
     }
 
     private boolean samePixels(BufferedImage first, BufferedImage second) {
