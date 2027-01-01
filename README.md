@@ -189,6 +189,18 @@ gradle test
 gradle build
 ```
 
+To check a large generated ZIP without a server, run the font integration test. It builds a temporary `.mcpack` without item entries, reads its packaged glyph map and checks every eligible source key and shared cell. It leaves the Java ZIP untouched.
+
+```bash
+NEXOBEDROCK_REAL_GLYPHS=true \
+NEXOBEDROCK_REAL_PACK=/path/to/Nexo/pack.zip \
+gradle :test --rerun-tasks --tests '*BedrockGlyphConverterTest.convertsGeneratedSkyBlinkFonts'
+```
+
+Each Java font and character keeps its own mapping. Identical images can share a Bedrock cell when their dimensions, chest overlay height and configured offsets agree. If the remaining slots run out, a matching direct glyph can also be referenced without replacing it. The allocator never paints over spacing characters. A pack with too many distinct glyphs still fails before deployment.
+
+After updating, check the conversion report and load the regenerated pack in Geyser. Use a Bedrock client to test a classic chest title with each font and zoom level. Packet rewriting for those titles requires ProtocolLib. This test does not validate Java Dialog screens in Bedrock.
+
 An optional smoke test can run against a real Nexo pack when those assets are available locally:
 
 ```bash
@@ -379,6 +391,18 @@ O pack e os mappings são preparados antes da substituição. Se nenhum item sup
 gradle test
 gradle build
 ```
+
+Para verificar um ZIP grande sem iniciar um servidor, execute o teste de integração das fontes. Ele gera um `.mcpack` temporário sem itens, lê o mapa de glyphs empacotado e confere cada chave de origem válida e cada célula compartilhada. O ZIP Java permanece intacto.
+
+```bash
+NEXOBEDROCK_REAL_GLYPHS=true \
+NEXOBEDROCK_REAL_PACK=/caminho/para/Nexo/pack.zip \
+gradle :test --rerun-tasks --tests '*BedrockGlyphConverterTest.convertsGeneratedSkyBlinkFonts'
+```
+
+Cada combinação de fonte e caractere Java mantém seu próprio mapeamento. Imagens idênticas podem compartilhar uma célula Bedrock se as dimensões, a altura do overlay de baú e os ajustes configurados coincidirem. Quando faltam posições, também é possível referenciar uma célula direta idêntica sem substituí-la. O conversor preserva os caracteres de espaçamento e interrompe a publicação se houver glyphs distintos demais.
+
+Após a atualização, confira o relatório da conversão e carregue o novo pack no Geyser. Em um cliente Bedrock, teste os títulos de baús clássicos em cada fonte e escala. A reescrita desses títulos exige ProtocolLib. O teste não valida telas Java Dialog no Bedrock.
 
 Um smoke test opcional pode ser executado com um pack Nexo real disponível localmente:
 

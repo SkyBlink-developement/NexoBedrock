@@ -18,6 +18,19 @@ import java.util.Map;
 public final class ChestGuiOverlayWriter {
     public record Result(int count, List<String> warnings) { }
 
+    /** Only standalone, large single glyphs can be used as chest backgrounds. */
+    static int overlayHeight(JsonObject provider) {
+        if (!provider.has("height") || !provider.get("height").isJsonPrimitive()
+                || !provider.has("chars") || !provider.get("chars").isJsonArray()) return 0;
+        JsonArray chars = provider.getAsJsonArray("chars");
+        if (chars.size() != 1 || !chars.get(0).isJsonPrimitive()
+                || !chars.get(0).getAsJsonPrimitive().isString()) return 0;
+        String row = chars.get(0).getAsString();
+        if (row.codePointCount(0, row.length()) != 1) return 0;
+        int height = provider.get("height").getAsInt();
+        return height < 32 ? 0 : Math.min(256, height);
+    }
+
     public Result write(JavaPack pack, Map<String, Integer> mappings, TextureStore textures)
             throws IOException {
         return write(pack, mappings, textures, GuiOffsets.defaults());
@@ -36,14 +49,10 @@ public final class ChestGuiOverlayWriter {
                 if (!element.isJsonObject()) continue;
                 JsonObject provider = element.getAsJsonObject();
                 if (!provider.has("type") || !"bitmap".equals(provider.get("type").getAsString())
-                        || !provider.has("height") || provider.get("height").getAsInt() < 32
-                        || !provider.has("file") || !provider.has("chars")
-                        || !provider.get("chars").isJsonArray()) continue;
-                JsonArray chars = provider.getAsJsonArray("chars");
-                if (chars.size() != 1 || !chars.get(0).isJsonPrimitive()
-                        || !chars.get(0).getAsJsonPrimitive().isString()) continue;
-                String row = chars.get(0).getAsString();
-                if (row.codePointCount(0, row.length()) != 1) continue;
+                        || !provider.has("file")) continue;
+                int height = overlayHeight(provider);
+                if (height == 0) continue;
+                String row = provider.getAsJsonArray("chars").get(0).getAsString();
                 int source = row.codePointAt(0);
                 Integer target = mappings.get(font.getKey() + ":" + String.format("%04X", source));
                 if (target == null || target < 0xE000 || target > 0xF8FF) continue;
@@ -53,14 +62,13 @@ public final class ChestGuiOverlayWriter {
                 if (path.startsWith("textures/")) key = Names.namespaceOf(key) + ":" + path.substring(9);
                 byte[] png = pack.texture(key);
                 if (png == null) continue;
+                GuiOffsets.Offset adjustment = offsets.getOrCreate(font.getKey() + ":" + String.format("%04X", source), key, row);
+                if (!seen.add(target)) continue;
                 var image = ImageIO.read(new ByteArrayInputStream(png));
                 if (image == null || image.getHeight() == 0) continue;
-                if (!seen.add(target)) continue;
-                int height = Math.min(256, provider.get("height").getAsInt());
                 int width = Math.min(512, Math.max(1,
                         (int) Math.round((double) image.getWidth() * height / image.getHeight())));
                 String character = new String(Character.toChars(target));
-                GuiOffsets.Offset adjustment = offsets.getOrCreate(font.getKey() + ":" + String.format("%04X", source), key, row);
                 String match = "(not ($nexobedrock_title - '" + character + "' = $nexobedrock_title))";
                 tests.add("(not (($container_title - '" + character + "') = $container_title))");
                 String texture = textures.add(png, "textures/nexobedrock/gui/glyph_"

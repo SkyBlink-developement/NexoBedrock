@@ -103,13 +103,19 @@ public final class GuiOffsets {
         return new java.math.BigDecimal(entry.get(name).getAsString()).intValueExact();
     }
 
+    Map<String, Offset> adjustments() throws IOException {
+        Map<String, Offset> custom = new java.util.TreeMap<>();
+        for (String id : entries.keySet()) {
+            Offset offset = read(id);
+            if (offset.x() != 0 || offset.y() != 0) custom.put(id, offset);
+        }
+        return custom;
+    }
+
     public String fingerprint() throws IOException {
         StringBuilder value = new StringBuilder();
-        for (String id : entries.keySet().stream().sorted().toList()) {
-            Offset offset = read(id);
-            if (offset.x() != 0 || offset.y() != 0)
-                value.append(id).append('=').append(offset.x()).append(',').append(offset.y()).append('\n');
-        }
+        adjustments().forEach((id, offset) ->
+                value.append(id).append('=').append(offset.x()).append(',').append(offset.y()).append('\n'));
         return Hashing.sha256Hex(value.toString());
     }
 
