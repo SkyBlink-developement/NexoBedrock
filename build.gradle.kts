@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "dev.nexobedrock"
-version = "0.1.39"
+version = "0.1.40"
 
 val paperVersion = "26.1.2.build.74-stable"
 val nexoVersion = "1.29.1"
@@ -52,6 +52,7 @@ tasks.test {
 }
 
 tasks.jar {
+    from("LICENSE") { into("META-INF") }
     archiveFileName = "NexoBedrock-${project.version}.jar"
     manifest {
         attributes(

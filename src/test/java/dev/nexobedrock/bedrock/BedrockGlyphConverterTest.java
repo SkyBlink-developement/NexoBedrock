@@ -2,6 +2,8 @@ package dev.nexobedrock.bedrock;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
+import dev.nexobedrock.TestFixtures;
+import dev.nexobedrock.conversion.BedrockPackBuilder;
 import dev.nexobedrock.pack.JavaPack;
 import dev.nexobedrock.pack.NexoPackReader;
 import dev.nexobedrock.pack.PackSource;
@@ -9,6 +11,7 @@ import dev.nexobedrock.pack.PackSourceKind;
 import dev.nexobedrock.util.Json;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
 import java.io.ByteArrayInputStream;
@@ -195,15 +198,13 @@ class BedrockGlyphConverterTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "NEXOBEDROCK_REAL_GLYPHS", matches = "true")
-    void convertsGeneratedSkyBlinkFonts() throws Exception {
+    void convertsGeneratedSkyBlinkFonts(@TempDir Path temp) throws Exception {
         Path zip = Path.of(System.getenv("NEXOBEDROCK_REAL_PACK"));
         JavaPack pack = new NexoPackReader().read(
                 new PackSource(PackSourceKind.ZIP, zip), 512);
 
-        var result = new BedrockGlyphConverter().convert(pack);
-
-        System.out.println("Real glyph pages=" + result.pages().size()
-                + " mappings=" + result.codepoints().size());
-        assertTrue(!result.pages().isEmpty());
+        var result = new BedrockPackBuilder().build(pack, List.of(), TestFixtures.config(),
+                pack.sourceHash(), "test", temp);
+        GlyphPackAssertions.verify(pack, result.mcpackPath());
     }
 }

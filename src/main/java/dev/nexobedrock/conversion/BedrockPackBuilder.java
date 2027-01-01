@@ -196,7 +196,7 @@ public final class BedrockPackBuilder {
 
         writeModelEngineAssets(textures, modelEngineAssets, config.namespace(), warnings);
 
-        BedrockGlyphConverter.Result glyphs = new BedrockGlyphConverter().convert(pack);
+        BedrockGlyphConverter.Result glyphs = new BedrockGlyphConverter().convert(pack, guiOffsets);
         warnings.addAll(new ChestGuiOverlayWriter().write(pack, glyphs.codepoints(), textures, guiOffsets).warnings());
         new ScoreboardUiWriter().write(textures);
         for (Map.Entry<String, byte[]> page : glyphs.pages().entrySet()) {

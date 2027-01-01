@@ -1,5 +1,11 @@
 # Dev log — NexoBedrock
 
+## v0.1.40 (em desenvolvimento)
+
+- Reaproveita células de glyphs idênticos sem perder o mapeamento por fonte. Preserva as posições reservadas por `space` e separa overlays de baús com alturas ou ajustes diferentes.
+- Reutiliza uma superfície de desenho para todas as páginas e informa quantas posições Unicode ficaram livres no relatório. [Teste com o pack SkyBlink e critérios de publicação](docs/skyblink-folia-26.1.2.md).
+- Inclui a licença MIT original em `META-INF/LICENSE` no JAR do plugin.
+
 ## v0.1.39
 
 - Limita a conversão de fontes externas aos caracteres privados Unicode, mantendo os caracteres comuns de Nexo e Minecraft. O pack real do SkyBlink (37 MiB) agora converte 5.073 mappings em 17 páginas sem esgotar Unicode.
